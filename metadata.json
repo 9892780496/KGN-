@@ -1,0 +1,6 @@
+{
+  "name": "ProServe",
+  "description": "Shop wristwatches, wall clocks, and straps, and book certified watchmaker servicing and repairs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
