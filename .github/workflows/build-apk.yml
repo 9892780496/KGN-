@@ -1,31 +1,32 @@
 
-            base64 -d debug.keystore.base64 > debug.keystore
-            echo "Decoded debug.keystore from debug.keystore.base64"
-          else
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated temporary debug.keystore"
+name: Build Android APK
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Licenses and keystore
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
-
-      - name: Ensure Gradle wrapper is executable
-        run: chmod +x gradlew
-
-      - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
-
-      - name: Upload APK download
-        uses: actions/upload-artifact@v4
+          if [ -f debug.keystore.base64 ]; then
+            base64 -di debug.keystore.base64 > debug.keystore
+          fi
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
         with:
           name: KGN-Watch-Co-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
