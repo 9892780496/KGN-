@@ -24,7 +24,8 @@ data class ProductEntity(
     val imageKey: String,
     val badge: String?,
     val specsPacked: String,
-    val customPhotoPath: String? = null
+    val customPhotoPath: String? = null,
+    val cloudPhotoBase64: String? = null
 )
 
 @Entity(

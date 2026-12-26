@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -182,7 +184,10 @@ fun OwnerAdminScreen(
     onOpenOrderDetail: (Long) -> Unit,
     onAdvanceOrder: (OrderEntity) -> Unit,
     onOpenServiceDetail: (Long) -> Unit,
-    onAdvanceService: (ServiceRequestEntity) -> Unit
+    onAdvanceService: (ServiceRequestEntity) -> Unit,
+    isOwnerCloudConnected: Boolean = false,
+    signedInEmail: String = "",
+    onSignOut: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -271,6 +276,67 @@ fun OwnerAdminScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isOwnerCloudConnected) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = null,
+                                tint = if (isOwnerCloudConnected) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isOwnerCloudConnected) {
+                                        "Live Cloud Sync Active"
+                                    } else {
+                                        "Customer View Account"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (isOwnerCloudConnected) {
+                                        "Photo & price edits publish live to all customers ($signedInEmail)."
+                                    } else {
+                                        "Sign in with kgnwatchco100@gmail.com to publish live updates."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = onSignOut,
+                                modifier = Modifier.testTag("owner_sign_out_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = "Sign out"
+                                )
+                            }
+                        }
+                    }
+                }
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -457,6 +523,7 @@ fun OwnerAdminScreen(
                             ProductVisual(
                                 imageKey = product.imageKey,
                                 customPhotoPath = product.customPhotoPath,
+                                cloudPhotoBase64 = product.cloudPhotoBase64,
                                 contentDescription = product.name,
                                 modifier = Modifier
                                     .size(64.dp)
@@ -787,7 +854,7 @@ private fun ProductEditorDialog(
                     Text(
                         when {
                             pickedPhotoUri != null -> "New Photo Selected ✓"
-                            !initial?.customPhotoPath.isNullOrBlank() -> "Replace Watch Photo"
+                            !initial?.customPhotoPath.isNullOrBlank() || !initial?.cloudPhotoBase64.isNullOrBlank() -> "Replace Watch Photo"
                             else -> "Upload Your Own Watch Photo"
                         }
                     )
@@ -954,7 +1021,8 @@ private fun ProductEditorDialog(
                         imageKey = imageKey,
                         badge = badge.trim().ifBlank { null },
                         specsPacked = initial?.specsPacked ?: "Category|$category;Brand|${brand.trim()};Warranty|${warrantyText.toIntOrNull() ?: 12} Months",
-                        customPhotoPath = initial?.customPhotoPath
+                        customPhotoPath = initial?.customPhotoPath,
+                        cloudPhotoBase64 = initial?.cloudPhotoBase64
                     )
                     onSave(updated, pickedPhotoUri)
                 },

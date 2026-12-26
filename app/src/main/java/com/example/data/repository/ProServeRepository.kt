@@ -28,7 +28,21 @@ class ProServeRepository(private val dao: ProServeDao) {
     }
 
     suspend fun saveProduct(product: ProductEntity) {
-        dao.upsertProduct(product)
+        dao.upsertProductSafe(product)
+    }
+
+    suspend fun getLocalProductsOnce(): List<ProductEntity> = dao.getAllProductsOnce()
+
+    suspend fun syncCloudProducts(cloudProducts: List<ProductEntity>) {
+        if (cloudProducts.isEmpty()) return
+        val existingById = dao.getAllProductsOnce().associateBy { it.id }
+        val merged = cloudProducts.map { incoming ->
+            val local = existingById[incoming.id]
+            incoming.copy(
+                customPhotoPath = if (!incoming.cloudPhotoBase64.isNullOrBlank()) null else local?.customPhotoPath
+            )
+        }
+        dao.upsertProductsSafe(merged)
     }
 
     suspend fun deleteProduct(productId: String) {

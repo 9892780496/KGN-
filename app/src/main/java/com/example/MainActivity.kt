@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.ShoppingCart
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -45,26 +45,38 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import coil.compose.AsyncImage
+import com.example.data.cloud.CloudSyncRepository
+import com.example.data.local.ProServeDatabase
+import com.example.data.local.ShopSettingsStore
+import com.example.data.repository.ProServeRepository
 import com.example.ui.ActiveScreen
 import com.example.ui.AppTab
 import com.example.ui.MainViewModel
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.signOutUser
 import com.example.ui.components.ShopQrSettingsDialog
 import com.example.ui.screens.CartScreen
 import com.example.ui.screens.CheckoutScreen
@@ -80,6 +92,14 @@ import com.example.ui.screens.ServiceDetailScreen
 import com.example.ui.screens.ServiceScreen
 import com.example.ui.screens.ShopScreen
 import com.example.ui.theme.ProServeTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,15 +107,67 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ProServeTheme {
-                ProServeApp()
+                AppContent()
             }
+        }
+    }
+}
+
+private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+        trySend(auth.currentUser)
+    }
+    addAuthStateListener(listener)
+    awaitClose { removeAuthStateListener(listener) }
+}
+
+@Composable
+fun AppContent() {
+    val auth = remember { Firebase.auth }
+    val currentUser by remember(auth) { auth.authStateFlow() }
+        .collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+
+    if (user == null) {
+        AuthScreen(onAuthSuccess = {})
+    } else {
+        key(user.uid) {
+            val viewModel: MainViewModel = viewModel(
+                key = user.uid,
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
+                        }
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        val cloudRepo = CloudSyncRepository(db)
+                        val localRepo = ProServeRepository(
+                            ProServeDatabase.getDatabase(app).proServeDao()
+                        )
+                        val settingsStore = ShopSettingsStore(app)
+                        MainViewModel(
+                            repository = localRepo,
+                            settingsStore = settingsStore,
+                            cloudRepository = cloudRepo,
+                            currentUserId = user.uid,
+                            currentUserEmail = user.email.orEmpty(),
+                            isOwnerCloudConnected = cloudRepo.isVerifiedOwner(user)
+                        )
+                    }
+                }
+            )
+            ProServeApp(viewModel = viewModel)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProServeApp(viewModel: MainViewModel = viewModel()) {
+fun ProServeApp(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val activeScreen by viewModel.activeScreen.collectAsStateWithLifecycle()
     val allProducts by viewModel.allProducts.collectAsStateWithLifecycle()
@@ -256,7 +328,12 @@ fun ProServeApp(viewModel: MainViewModel = viewModel()) {
                     onOpenOrderDetail = viewModel::openOrderDetail,
                     onAdvanceOrder = viewModel::advanceOrderStatus,
                     onOpenServiceDetail = viewModel::openServiceDetail,
-                    onAdvanceService = viewModel::advanceServiceStatus
+                    onAdvanceService = viewModel::advanceServiceStatus,
+                    isOwnerCloudConnected = viewModel.isOwnerCloudConnected,
+                    signedInEmail = viewModel.currentUserEmail,
+                    onSignOut = {
+                        signOutUser(context = context, scope = scope)
+                    }
                 )
             }
 

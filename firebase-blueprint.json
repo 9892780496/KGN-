@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "KGN Watch Co. watch or wall clock catalog item synced live from cloud to all signed-in customers.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Display title of the watch or wall clock." },
+        "brand": { "type": "string", "description": "Brand name." },
+        "modelCode": { "type": "string", "description": "Model identifier code." },
+        "category": { "type": "string", "description": "Product category label." },
+        "description": { "type": "string", "description": "Full product description." },
+        "price": { "type": "number", "description": "Selling price in INR." },
+        "originalPrice": { "type": "number", "description": "MRP or original price in INR." },
+        "rating": { "type": "number", "description": "Average star rating between 1 and 5." },
+        "reviewCount": { "type": "integer", "description": "Number of customer reviews." },
+        "stockCount": { "type": "integer", "description": "Available stock count." },
+        "warrantyMonths": { "type": "integer", "description": "Warranty duration in months." },
+        "installationEligible": { "type": "boolean", "description": "Whether strap sizing or wall mount add-on applies." },
+        "installationFee": { "type": "number", "description": "Fee for optional sizing or wall mounting." },
+        "imageKey": { "type": "string", "description": "Built-in fallback artwork key." },
+        "badge": { "type": "string", "description": "Optional promo badge text." },
+        "specsPacked": { "type": "string", "description": "Packed key-value product specifications." },
+        "photoBase64": { "type": "string", "description": "Optional compressed JPEG thumbnail encoded in base64 (<= 260000 chars)." },
+        "catalogPublic": { "type": "boolean", "description": "Must be true for signed-in catalog list queries." },
+        "updatedByUid": { "type": "string", "description": "Admin UID that last published the product." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "name",
+        "brand",
+        "modelCode",
+        "category",
+        "description",
+        "price",
+        "originalPrice",
+        "rating",
+        "reviewCount",
+        "stockCount",
+        "warrantyMonths",
+        "installationEligible",
+        "installationFee",
+        "imageKey",
+        "specsPacked",
+        "catalogPublic",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer purchase order stored privately under users/{userId}/orders.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "orderNumber": { "type": "string", "description": "Human-readable order code (e.g. PS-12345)." },
+        "customerName": { "type": "string", "description": "Recipient full name." },
+        "customerPhone": { "type": "string", "description": "Recipient phone number." },
+        "deliveryAddress": { "type": "string", "description": "Delivery street address." },
+        "deliveryCity": { "type": "string", "description": "Delivery city or station area." },
+        "deliveryPincode": { "type": "string", "description": "6-digit delivery PIN code." },
+        "paymentMethod": { "type": "string", "description": "Selected payment method." },
+        "subtotal": { "type": "number", "description": "Items subtotal in INR." },
+        "installationTotal": { "type": "number", "description": "Sizing/mounting add-on total in INR." },
+        "deliveryFee": { "type": "number", "description": "Delivery fee in INR." },
+        "totalAmount": { "type": "number", "description": "Grand total in INR." },
+        "status": {
+          "type": "string",
+          "enum": ["Placed", "Confirmed", "Out for Delivery", "Delivered", "Cancelled"]
+        },
+        "itemCount": { "type": "integer", "description": "Total units ordered." },
+        "customerNote": { "type": "string", "description": "Optional customer delivery note." },
+        "itemsSummary": { "type": "string", "description": "Plain-text summary of ordered watches." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "orderNumber",
+        "customerName",
+        "customerPhone",
+        "deliveryAddress",
+        "deliveryCity",
+        "deliveryPincode",
+        "paymentMethod",
+        "subtotal",
+        "installationTotal",
+        "deliveryFee",
+        "totalAmount",
+        "status",
+        "itemCount",
+        "itemsSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Watch or wall clock servicing booking stored under users/{userId}/service_requests.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "ticketNumber": { "type": "string", "description": "Human-readable ticket code (e.g. SRV-12345)." },
+        "serviceType": { "type": "string", "description": "Requested repair/servicing type." },
+        "applianceCategory": { "type": "string", "description": "Wristwatches or Wall Clocks." },
+        "productName": { "type": "string", "description": "Item name." },
+        "brandModel": { "type": "string", "description": "Brand and model." },
+        "issueDescription": { "type": "string", "description": "Customer problem description." },
+        "urgency": { "type": "string", "description": "Standard or Priority." },
+        "preferredDate": { "type": "string", "description": "Preferred visit date." },
+        "preferredSlot": { "type": "string", "description": "Preferred time slot." },
+        "customerName": { "type": "string", "description": "Customer name." },
+        "customerPhone": { "type": "string", "description": "Customer phone number." },
+        "address": { "type": "string", "description": "Service address." },
+        "estimatedVisitFee": { "type": "number", "description": "Estimated service fee in INR." },
+        "status": {
+          "type": "string",
+          "enum": ["Requested", "Technician Assigned", "In Progress", "Completed", "Cancelled"]
+        },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "ticketNumber",
+        "serviceType",
+        "applianceCategory",
+        "productName",
+        "brandModel",
+        "issueDescription",
+        "urgency",
+        "preferredDate",
+        "preferredSlot",
+        "customerName",
+        "customerPhone",
+        "address",
+        "estimatedVisitFee",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Server-provisioned admin UID marker document.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" }
+      },
+      "required": ["active"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Store product catalog readable by signed-in users and writable only by verified KGN Watch Co. admin."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Per-user private orders."
+    },
+    "/users/{userId}/service_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Per-user private service booking tickets."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin UID registry."
+    }
+  }
+}

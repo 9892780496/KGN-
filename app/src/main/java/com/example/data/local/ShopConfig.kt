@@ -161,6 +161,63 @@ class ShopSettingsStore(private val context: Context) {
         }
     }
 
+    fun encodeCompressedProductPhotoBase64(uri: Uri): String? {
+        return try {
+            val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                android.graphics.BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            val srcWidth = boundsOpts.outWidth
+            val srcHeight = boundsOpts.outHeight
+            if (srcWidth <= 0 || srcHeight <= 0) return null
+
+            val maxDimension = 640
+            var sampleSize = 1
+            while ((srcWidth / sampleSize) > maxDimension * 2 || (srcHeight / sampleSize) > maxDimension * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                android.graphics.BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return null
+
+            val scale = minOf(
+                1f,
+                maxDimension.toFloat() / decoded.width.coerceAtLeast(1),
+                maxDimension.toFloat() / decoded.height.coerceAtLeast(1)
+            )
+            val scaled = if (scale < 1f) {
+                android.graphics.Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                decoded
+            }
+
+            val baos = java.io.ByteArrayOutputStream()
+            var quality = 80
+            val maxRawBytes = 140_000
+            while (quality >= 30) {
+                baos.reset()
+                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, baos)
+                if (baos.size() <= maxRawBytes) break
+                quality -= 10
+            }
+            val rawBytes = baos.toByteArray()
+            if (scaled !== decoded) scaled.recycle()
+            decoded.recycle()
+
+            if (rawBytes.size > 185_000) return null
+            android.util.Base64.encodeToString(rawBytes, android.util.Base64.NO_WRAP)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun sha256(input: String): String {
         val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }

@@ -1,0 +1,233 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedOwnerEmail() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'kgnwatchco100@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedOwnerEmail() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidProduct(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80 &&
+             data.modelCode is string && data.modelCode.size() >= 1 && data.modelCode.size() <= 60 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.description is string && data.description.size() <= 1500 &&
+             data.price is number && data.price > 0 && data.price <= 5000000 &&
+             data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 5000000 &&
+             data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+             data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000 &&
+             data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 100000 &&
+             data.warrantyMonths is int && data.warrantyMonths >= 0 && data.warrantyMonths <= 120 &&
+             data.installationEligible is bool &&
+             data.installationFee is number && data.installationFee >= 0 && data.installationFee <= 100000 &&
+             data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 40 &&
+             (!('badge' in data) || (data.badge is string && data.badge.size() <= 40)) &&
+             data.specsPacked is string && data.specsPacked.size() <= 1500 &&
+             (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 260000)) &&
+             data.catalogPublic is bool && data.catalogPublic == true &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 40 &&
+             data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+             data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 25 &&
+             data.deliveryAddress is string && data.deliveryAddress.size() >= 4 && data.deliveryAddress.size() <= 400 &&
+             data.deliveryCity is string && data.deliveryCity.size() >= 2 && data.deliveryCity.size() <= 80 &&
+             data.deliveryPincode is string && data.deliveryPincode.size() >= 4 && data.deliveryPincode.size() <= 12 &&
+             data.paymentMethod is string && data.paymentMethod.size() >= 2 && data.paymentMethod.size() <= 60 &&
+             data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 10000000 &&
+             data.installationTotal is number && data.installationTotal >= 0 && data.installationTotal <= 500000 &&
+             data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000 &&
+             data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10550000 &&
+             data.status in ['Placed', 'Confirmed', 'Out for Delivery', 'Delivered', 'Cancelled'] &&
+             data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500 &&
+             (!('customerNote' in data) || (data.customerNote is string && data.customerNote.size() <= 500)) &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 1500 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceRequest(data, ownerUid) {
+      return data.userId is string && data.userId == ownerUid &&
+             data.ticketNumber is string && data.ticketNumber.size() >= 3 && data.ticketNumber.size() <= 40 &&
+             data.serviceType is string && data.serviceType.size() >= 2 && data.serviceType.size() <= 80 &&
+             data.applianceCategory is string && data.applianceCategory.size() >= 2 && data.applianceCategory.size() <= 60 &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120 &&
+             data.brandModel is string && data.brandModel.size() <= 120 &&
+             data.issueDescription is string && data.issueDescription.size() <= 1000 &&
+             data.urgency is string && data.urgency.size() >= 2 && data.urgency.size() <= 40 &&
+             data.preferredDate is string && data.preferredDate.size() >= 2 && data.preferredDate.size() <= 40 &&
+             data.preferredSlot is string && data.preferredSlot.size() >= 2 && data.preferredSlot.size() <= 60 &&
+             data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+             data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 25 &&
+             data.address is string && data.address.size() >= 4 && data.address.size() <= 400 &&
+             data.estimatedVisitFee is number && data.estimatedVisitFee >= 0 && data.estimatedVisitFee <= 100000 &&
+             data.status in ['Requested', 'Technician Assigned', 'In Progress', 'Completed', 'Cancelled'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) && existing().catalogPublic == true;
+      allow list: if isSignedIn() && existing().catalogPublic == true;
+
+      allow create: if isAdmin() &&
+                       isValidId(productId) &&
+                       isValidProduct(incoming()) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'name', 'brand', 'modelCode', 'category', 'description',
+                         'price', 'originalPrice', 'rating', 'reviewCount',
+                         'stockCount', 'warrantyMonths', 'installationEligible',
+                         'installationFee', 'imageKey', 'specsPacked',
+                         'catalogPublic', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'brand', 'modelCode', 'category', 'description',
+                         'price', 'originalPrice', 'rating', 'reviewCount',
+                         'stockCount', 'warrantyMonths', 'installationEligible',
+                         'installationFee', 'imageKey', 'badge', 'specsPacked',
+                         'photoBase64', 'catalogPublic', 'updatedByUid', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isAdmin() &&
+                       isValidId(productId) &&
+                       isValidProduct(incoming()) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'brand', 'modelCode', 'category', 'description',
+                         'price', 'originalPrice', 'rating', 'reviewCount',
+                         'stockCount', 'warrantyMonths', 'installationEligible',
+                         'installationFee', 'imageKey', 'badge', 'specsPacked',
+                         'photoBase64', 'catalogPublic', 'updatedByUid', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /users/{userId}/orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming(), userId) &&
+                       incoming().status == 'Placed' &&
+                       incoming().keys().hasAll([
+                         'userId', 'orderNumber', 'customerName', 'customerPhone',
+                         'deliveryAddress', 'deliveryCity', 'deliveryPincode',
+                         'paymentMethod', 'subtotal', 'installationTotal',
+                         'deliveryFee', 'totalAmount', 'status', 'itemCount',
+                         'itemsSummary', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'orderNumber', 'customerName', 'customerPhone',
+                         'deliveryAddress', 'deliveryCity', 'deliveryPincode',
+                         'paymentMethod', 'subtotal', 'installationTotal',
+                         'deliveryFee', 'totalAmount', 'status', 'itemCount',
+                         'customerNote', 'itemsSummary', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOrder(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           existing().status in ['Placed', 'Confirmed'] &&
+                           incoming().status == 'Cancelled' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /users/{userId}/service_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(requestId) &&
+                       isValidServiceRequest(incoming(), userId) &&
+                       incoming().status == 'Requested' &&
+                       incoming().keys().hasAll([
+                         'userId', 'ticketNumber', 'serviceType', 'applianceCategory',
+                         'productName', 'brandModel', 'issueDescription', 'urgency',
+                         'preferredDate', 'preferredSlot', 'customerName', 'customerPhone',
+                         'address', 'estimatedVisitFee', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'ticketNumber', 'serviceType', 'applianceCategory',
+                         'productName', 'brandModel', 'issueDescription', 'urgency',
+                         'preferredDate', 'preferredSlot', 'customerName', 'customerPhone',
+                         'address', 'estimatedVisitFee', 'status', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidServiceRequest(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           existing().status in ['Requested', 'Technician Assigned'] &&
+                           incoming().status == 'Cancelled' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+  }
+}

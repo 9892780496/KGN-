@@ -1,30 +1,35 @@
 package com.example.ui
 
-import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import android.util.Log
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.cloud.CloudSyncRepository
 import com.example.data.local.CartItemRelation
 import com.example.data.local.OrderEntity
+import com.example.data.local.OrderItemEntity
 import com.example.data.local.OrderWithItemsRelation
-import com.example.data.local.ProServeDatabase
 import com.example.data.local.ProductEntity
-import com.example.data.local.ProductReviewEntity
 import com.example.data.local.ServiceRequestEntity
 import com.example.data.local.ShopSettings
 import com.example.data.local.ShopSettingsStore
 import com.example.data.model.AppConstants
 import com.example.data.repository.ProServeRepository
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppTab(val label: String) {
     SHOP("Shop"),
@@ -59,14 +64,14 @@ data class CartPricing(
     val amountToFreeDelivery: Double = AppConstants.FREE_DELIVERY_THRESHOLD
 )
 
-class MainViewModel @JvmOverloads constructor(
-    application: Application
-) : AndroidViewModel(application) {
-
-    private val repository: ProServeRepository = ProServeRepository(
-        ProServeDatabase.getDatabase(application).proServeDao()
-    )
-    private val settingsStore = ShopSettingsStore(application)
+class MainViewModel(
+    private val repository: ProServeRepository,
+    private val settingsStore: ShopSettingsStore,
+    private val cloudRepository: CloudSyncRepository,
+    val currentUserId: String,
+    val currentUserEmail: String,
+    val isOwnerCloudConnected: Boolean
+) : ViewModel() {
 
     private val _shopSettings = MutableStateFlow(settingsStore.load())
     val shopSettings: StateFlow<ShopSettings> = _shopSettings.asStateFlow()
@@ -147,6 +152,29 @@ class MainViewModel @JvmOverloads constructor(
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+            if (isOwnerCloudConnected) {
+                val localSeed = repository.getLocalProductsOnce()
+                cloudRepository.seedCatalogIfEmpty(localSeed)
+            }
+        }
+        startCloudCatalogSync()
+    }
+
+    private fun startCloudCatalogSync() {
+        viewModelScope.launch {
+            cloudRepository.observeCatalogProducts()
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Cloud catalog sync paused", firestoreError ?: error)
+                }
+                .collect { cloudProducts ->
+                    if (cloudProducts.isNotEmpty()) {
+                        repository.syncCloudProducts(cloudProducts)
+                    }
+                }
         }
     }
 
@@ -269,7 +297,24 @@ class MainViewModel @JvmOverloads constructor(
                     paymentMethod = paymentMethod,
                     customerNote = customerNote
                 )
+                val orderItems = currentCart.map { relation ->
+                    OrderItemEntity(
+                        orderId = created.id,
+                        productId = relation.product.id,
+                        productName = relation.product.name,
+                        brand = relation.product.brand,
+                        modelCode = relation.product.modelCode,
+                        imageKey = relation.product.imageKey,
+                        unitPrice = relation.product.price,
+                        quantity = relation.cartItem.quantity,
+                        includeInstallation = relation.cartItem.includeInstallation && relation.product.installationEligible,
+                        installationFee = if (relation.product.installationEligible) relation.product.installationFee else 0.0
+                    )
+                }
+                cloudRepository.uploadOrder(created, orderItems)
                 _activeScreen.value = ActiveScreen.OrderConfirmation(created)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _snackbarEvents.emit("Could not place order: ${e.message ?: "Please try again"}")
             } finally {
@@ -288,6 +333,7 @@ class MainViewModel @JvmOverloads constructor(
     fun cancelOrder(order: OrderEntity) {
         viewModelScope.launch {
             repository.cancelOrder(order.id)
+            cloudRepository.cancelOrder(order.orderNumber)
             _snackbarEvents.emit("Order ${order.orderNumber} cancelled")
         }
     }
@@ -324,7 +370,10 @@ class MainViewModel @JvmOverloads constructor(
                     address = address,
                     photoUri = photoUri
                 )
+                cloudRepository.uploadServiceRequest(created)
                 _activeScreen.value = ActiveScreen.ServiceConfirmation(created)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _snackbarEvents.emit("Could not submit request: ${e.message ?: "Please try again"}")
             } finally {
@@ -394,20 +443,52 @@ class MainViewModel @JvmOverloads constructor(
 
     fun saveProduct(product: ProductEntity, pickedPhotoUri: Uri?) {
         viewModelScope.launch {
-            val photoPath = if (pickedPhotoUri != null) {
-                settingsStore.saveProductPhotoFromUri(product.id, pickedPhotoUri) ?: product.customPhotoPath
+            val photoPath: String?
+            val cloudPhotoBase64: String?
+            if (pickedPhotoUri != null) {
+                photoPath = withContext(Dispatchers.IO) {
+                    settingsStore.saveProductPhotoFromUri(product.id, pickedPhotoUri)
+                } ?: product.customPhotoPath
+                cloudPhotoBase64 = withContext(Dispatchers.IO) {
+                    settingsStore.encodeCompressedProductPhotoBase64(pickedPhotoUri)
+                } ?: product.cloudPhotoBase64
             } else {
-                product.customPhotoPath
+                photoPath = product.customPhotoPath
+                cloudPhotoBase64 = product.cloudPhotoBase64
             }
-            repository.saveProduct(product.copy(customPhotoPath = photoPath))
-            _snackbarEvents.emit("Saved ${product.name}")
+
+            val updatedProduct = product.copy(
+                customPhotoPath = photoPath,
+                cloudPhotoBase64 = cloudPhotoBase64
+            )
+            repository.saveProduct(updatedProduct)
+
+            if (isOwnerCloudConnected) {
+                val result = cloudRepository.publishProduct(updatedProduct, cloudPhotoBase64)
+                if (result.isSuccess) {
+                    _snackbarEvents.emit("Published ${product.name} live to all customers")
+                } else {
+                    _snackbarEvents.emit("Saved locally. Cloud error: ${result.exceptionOrNull()?.message ?: "Check internet"}")
+                }
+            } else {
+                _snackbarEvents.emit("Saved locally. Sign in with ${CloudSyncRepository.OWNER_EMAIL} to publish live.")
+            }
         }
     }
 
     fun deleteProduct(product: ProductEntity) {
         viewModelScope.launch {
             repository.deleteProduct(product.id)
-            _snackbarEvents.emit("Deleted ${product.name}")
+            if (isOwnerCloudConnected) {
+                val result = cloudRepository.deleteProduct(product.id)
+                if (result.isSuccess) {
+                    _snackbarEvents.emit("Deleted ${product.name} live from store")
+                } else {
+                    _snackbarEvents.emit("Deleted locally. Cloud error: ${result.exceptionOrNull()?.message ?: "Check internet"}")
+                }
+            } else {
+                _snackbarEvents.emit("Deleted ${product.name} locally")
+            }
         }
     }
 
@@ -432,5 +513,8 @@ class MainViewModel @JvmOverloads constructor(
             _snackbarEvents.emit("Thank you! Your review has been posted.")
         }
     }
-}
 
+    private companion object {
+        const val TAG = "MainViewModel"
+    }
+}

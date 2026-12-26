@@ -249,6 +249,7 @@ private fun CartItemCard(
                 ProductVisual(
                     imageKey = product.imageKey,
                     customPhotoPath = product.customPhotoPath,
+                    cloudPhotoBase64 = product.cloudPhotoBase64,
                     contentDescription = product.name,
                     modifier = Modifier
                         .size(84.dp)

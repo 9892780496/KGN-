@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Relation
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 data class CartItemRelation(
@@ -34,11 +35,20 @@ interface ProServeDao {
     @Query("SELECT * FROM products ORDER BY id ASC")
     fun observeAllProducts(): Flow<List<ProductEntity>>
 
+    @Query("SELECT * FROM products ORDER BY id ASC")
+    suspend fun getAllProductsOnce(): List<ProductEntity>
+
     @Query("SELECT COUNT(*) FROM products")
     suspend fun countProducts(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProducts(products: List<ProductEntity>)
+
+    @Upsert
+    suspend fun upsertProductsSafe(products: List<ProductEntity>)
+
+    @Upsert
+    suspend fun upsertProductSafe(product: ProductEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProduct(product: ProductEntity)
